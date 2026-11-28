@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tile Rummy">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../icons/icon-180.png">
   <meta name="theme-color" content="#0f3b3a">
   <meta name="format-detection" content="telephone=no">
   <title>Tile Rummy</title>
@@ -28,6 +32,7 @@
       <button id="cancelJoin" class="btn ghost" type="button" hidden>Cancel</button>
       <p id="joinError" class="join-error" role="alert"></p>
     </form>
+    <div class="install-tip" data-install-tip hidden></div>
   </section>
 
   <!-- Connecting / waiting / messages -->
@@ -38,6 +43,7 @@
       <p id="waitText" class="muted"></p>
       <ul id="waitPlayers" class="wait-players"></ul>
       <p id="waitDiag" class="diag" role="status" aria-live="polite" hidden><span class="dot"></span><span></span></p>
+      <div class="install-tip" data-install-tip hidden></div>
       <div class="settings-row">
         <button class="chip" data-toggle="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="lbl">Sound on</span></button>
         <button class="chip" data-toggle="haptics"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path class="wave" d="M4.5 8v8M1.8 10v4M19.5 8v8M22.2 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="lbl">Vibration on</span></button>

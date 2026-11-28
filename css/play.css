@@ -367,3 +367,26 @@ body { font-size: 16px; }
 
 /* Tiles from the most recent play, while you're watching (not editing). */
 .sets .tile.last { box-shadow: 0 0 0 2px var(--accent), inset 0 calc(var(--tw) * -0.06) 0 var(--tile-edge); }
+
+/* ---------------------------------------------------------------- add to home screen */
+
+.install-tip {
+  position: relative;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 40px 12px 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 63, 0.35);
+  font-size: 14px; line-height: 1.4; text-align: left;
+}
+.install-tip p { margin: 0; color: var(--ink-dim); }
+.install-tip b { color: var(--ink); }
+.install-tip .share-ico { width: 17px; height: 17px; vertical-align: -3px; color: var(--accent); }
+.install-tip .tip-install { flex: none; background: var(--accent); color: #1c1a10; }
+.install-tip .tip-close {
+  position: absolute; top: 4px; right: 4px;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: transparent; color: var(--ink-dim); font-size: 15px;
+}
+.join .install-tip { margin-top: -8px; }
+.wait-card .install-tip { width: 100%; }

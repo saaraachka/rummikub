@@ -19,6 +19,8 @@ The table never shows anyone's tiles, only how many each player holds.
 
 **What was just played.** Under the turn header, the table shows the most recent play ("Last play · Sam added 3 tiles" with the tiles themselves). On the board those tiles are ringed in yellow and the set they went into carries the player's name. It stays up until the next play, so a draw or a pass in between doesn't hide it. Phones ring the same tiles, including during your own turn, so you can see what the previous player added.
 
+**Phones on the home screen.** Players can add the game to their phone's home screen so it opens full screen, like an app, with its own icon. On iPhone the join and lobby screens show a short tip (tap Share, then Add to Home Screen); on Android there's an **Install** button. Either tip can be dismissed for good with its ✕. An iPhone home-screen app has its own storage, separate from Safari's, so it looks like a new phone the first time it's opened. To make that painless, anyone who joins with the **same name** as a seat whose phone is disconnected takes that seat back, with their rack and place intact, even mid-game. A seat whose phone is still connected can't be taken, and new names are still turned away once a game has started.
+
 **On a TV.** The table keeps a margin around everything, because many TVs crop the edges of the picture (overscan). To get rid of Safari's toolbars, tap **Full screen** in the lobby or in the gear panel during play. Alternatively, add the table to the iPad's home screen (Share → Add to Home Screen) and open it from there; it then runs without any browser toolbars.
 
 ### Places after the first out
@@ -185,8 +187,11 @@ js/game/engine.js     state machine: deal, commit, draw, score   (pure)
 js/net/room.js        reusable host/client room layer
 js/net/transports.js  PeerJS transport and offline BroadcastChannel transport
 js/table/main.js      host controller and table rendering
+js/table/seats.js     taking a seat back by name from a new device identity (pure)
 js/play/main.js       phone controller: rack, working board, drag and tap
 js/play/diagnose.js   connection status -> the message on the phone's join screen (pure)
+js/play/install.js    the "add to home screen" tip and Android install button
+icons/                app icons (PNG) for home screens; table/ and play/ each have a manifest.webmanifest
 js/bot/search.js      bot move search: set packing, table moves, Easy/Normal (pure)
 js/bot/worker.js      Web Worker wrapper for the search
 js/bot/runner.js      table-side runner with the hard time limit

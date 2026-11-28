@@ -15,6 +15,7 @@ import {
 } from '../game/engine.js';
 import { tileHtml, escapeHtml, BOT_ICON } from '../ui/tile-view.js';
 import { createBotRunner } from '../bot/runner.js';
+import { reclaimableSeat } from './seats.js';
 import qrcode from '../../vendor/qrcode.mjs';
 
 const params = new URLSearchParams(location.search);
@@ -78,8 +79,10 @@ async function boot() {
       appId: APP_ID,
       code: forcedCode || saved?.code,
       transport: transportFromUrl(location.search, peerOptions()),
-      accept: (clientId) => {
+      accept: (clientId, hello) => {
         if (seats[clientId]) return true;
+        // Same person on a fresh device identity (e.g. opened from the home screen): take their seat back.
+        if (reclaimableSeat(game.players, hello?.name, isOnline)) return true;
         if (game.phase !== 'lobby') return 'This game has already started. Ask the table to go back to the lobby to join.';
         if (game.players.length >= MAX_PLAYERS) return `The table is full (${MAX_PLAYERS} players).`;
         return true;
@@ -107,7 +110,11 @@ async function boot() {
 
 function onJoin(clientId, hello) {
   const name = hello?.name;
-  if (!seats[clientId]) {
+  const reclaim = !seats[clientId] && reclaimableSeat(game.players, name, isOnline);
+  if (reclaim) {
+    for (const c of Object.keys(seats)) if (seats[c] === reclaim) delete seats[c];
+    seats[clientId] = reclaim;
+  } else if (!seats[clientId]) {
     const pid = `p${++nextPid}`;
     seats[clientId] = pid;
     game = addPlayer(game, { id: pid, name });

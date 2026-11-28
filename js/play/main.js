@@ -9,6 +9,7 @@ import { createHaptics } from '../ui/haptics.js';
 import { transportFromUrl } from '../net/transports.js';
 import { diagnose } from './diagnose.js';
 import * as WB from './workboard.js';
+import { setupInstallTip } from './install.js';
 import { joinRoom, normalizeCode } from '../net/room.js';
 import { analyzeSet, meldPointsFromRack, INITIAL_MELD_POINTS } from '../game/rules.js';
 import { sortByColor, sortByNumber } from '../game/tiles.js';
@@ -900,4 +901,5 @@ renderToggles();
 // Test hook for the offline bench / automated tests only.
 if (params.get('net') === 'local') window.__phone = { sfx, haptics, get work() { return work; } };
 
+setupInstallTip({ storageKey: `${APP_ID}:install-tip` });
 initJoin();
