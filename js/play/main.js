@@ -696,14 +696,18 @@ function renderBoard() {
     return;
   }
   const originOf = work && selected ? work.origin[selected] : null;
+  const lastPlayed = new Set(S.lastPlay?.played ?? []);
   $('sets').innerHTML = sets.map((ids, i) => {
-    if (!work) return `<div class="set" data-set="${i}">${ids.map((id) => tileHtml(id)).join('')}</div>`;
+    if (!work) {
+      const last = new Set(S.lastPlay?.played ?? []);
+      return `<div class="set" data-set="${i}">${ids.map((id) => tileHtml(id, last.has(id) ? 'last' : '')).join('')}</div>`;
+    }
     const key = work.keys[i];
     const a = ids.length ? analyzeSet(ids) : { valid: true };
     const bad = ids.length > 0 && (!a.valid || flagged.has(i));
     const tiles = ids.map((id) => {
       const from = WB.movedFrom(work, id);
-      const cls = [work.origRack.has(id) ? 'mine' : '', selected === id ? 'selected' : '', from ? 'moved' : ''].join(' ');
+      const cls = [work.origRack.has(id) ? 'mine' : '', selected === id ? 'selected' : '', from ? 'moved' : '', lastPlayed.has(id) ? 'last' : ''].join(' ');
       const html = tileHtml(id, cls);
       return from ? html.replace(/<\/div>$/, `<i class="from-tag" aria-label="from set ${from}">${from}</i></div>`) : html;
     }).join('');
@@ -763,6 +767,9 @@ function renderInfo() {
       <span class="note">${where}</span>
       ${canSplit ? '<button class="chip" data-act="split">✂ Split here</button>' : ''}
       <button class="chip" data-act="cancel">Cancel</button></div>`);
+  } else if (S.phase === 'playing' && S.lastPlay && (!work || S.hasMelded)) {
+    const n = S.lastPlay.played.length;
+    parts.push(`<div class="note">Last play: <b>${escapeHtml(S.lastPlay.playerId === S.you ? 'you' : nameOf(S.lastPlay.playerId))}</b> added ${n} tile${n === 1 ? '' : 's'} (ringed in yellow)</div>`);
   } else if (work && invalidSummary()) {
     parts.push(`<div class="note bad-note">${escapeHtml(invalidSummary())}</div>`);
   } else if (work && !S.hasMelded) {

@@ -213,3 +213,30 @@ describe('strict joker setting', () => {
     assert.equal(publicView(s).settings.strictJokers, true);
   });
 });
+
+describe('last play', () => {
+  test('remembers who added which tiles until the next play; draws do not clear it', () => {
+    let s = twoPlayerGame();
+    assert.equal(publicView(s).lastPlay, null);
+    s = rig(s, { racks: { p1: ['r10a', 'r11a', 'r12a', 'k1a'] } });
+    s = commitTurn(s, 'p1', [['r10a', 'r11a', 'r12a']]).state;
+    const lp = publicView(s).lastPlay;
+    assert.equal(lp.playerId, 'p1');
+    assert.deepEqual(lp.played.slice().sort(), ['r10a', 'r11a', 'r12a']);
+    assert.equal(lp.firstMeld, true);
+    s = drawTile(s, 'p2').state;
+    assert.equal(publicView(s).lastPlay.playerId, 'p1', 'still shown after a draw');
+    assert.equal(playerView(s, 'p2').lastPlay.playerId, 'p1', 'phones see it too');
+  });
+  test('an invalid commit does not replace it, a new round clears it, old saves load', async () => {
+    const { restoreGame } = await import('../js/game/engine.js');
+    let s = rig(twoPlayerGame(), { racks: { p1: ['r10a', 'r11a', 'r12a', 'k1a'] } });
+    s = commitTurn(s, 'p1', [['r10a', 'r11a', 'r12a']]).state;
+    s = rig(s, { racks: { p2: ['k5a', 'k9a'] }, board: [['r10a', 'r11a', 'r12a']], melded: { p2: true } });
+    s = commitTurn(s, 'p2', [['r10a', 'r11a', 'r12a'], ['k5a', 'k9a']]).state;
+    assert.equal(s.lastPlay.playerId, 'p1');
+    const old = structuredClone(s);
+    delete old.lastPlay;
+    assert.equal(restoreGame(old).lastPlay, null);
+  });
+});

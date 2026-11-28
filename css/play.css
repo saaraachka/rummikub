@@ -364,3 +364,6 @@ body { font-size: 16px; }
   z-index: 2;
 }
 .info .bad-note { color: #ffb3b5; }
+
+/* Tiles from the most recent play, while you're watching (not editing). */
+.sets .tile.last { box-shadow: 0 0 0 2px var(--accent), inset 0 calc(var(--tw) * -0.06) 0 var(--tile-edge); }

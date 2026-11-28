@@ -17,6 +17,10 @@ The game uses the standard 106-tile rummy rules (numbers 1–13 in four colors, 
 
 The table never shows anyone's tiles, only how many each player holds.
 
+**What was just played.** Under the turn header, the table shows the most recent play ("Last play · Sam added 3 tiles" with the tiles themselves). On the board those tiles are ringed in yellow and the set they went into carries the player's name. It stays up until the next play, so a draw or a pass in between doesn't hide it. Phones ring the same tiles, including during your own turn, so you can see what the previous player added.
+
+**On a TV.** The table keeps a margin around everything, because many TVs crop the edges of the picture (overscan). To get rid of Safari's toolbars, tap **Full screen** in the lobby or in the gear panel during play. Alternatively, add the table to the iPad's home screen (Share → Add to Home Screen) and open it from there; it then runs without any browser toolbars.
+
 ### Places after the first out
 
 A round doesn't stop when someone empties their rack.
@@ -253,5 +257,6 @@ When a phone can't get through, its join screen tells the player why instead of 
 - **"No table found for room …".** The code is wrong, or the table page isn't open (or was reloaded and got a new code). Check the code on the TV.
 - **"Can't reach the internet".** The phone can't reach the PeerJS connection server. Check its Wi-Fi or mobile data.
 - **"Couldn't open the room".** The table needs to reach the free public PeerJS broker (`0.peerjs.com`) to register the room code. Check the iPad's internet connection. Once everyone has joined, play continues over the direct connections even if the broker hiccups.
+- **Safari's toolbars cover the top of the table, or the edges are cut off on the TV.** Use **Full screen** (lobby or gear panel), or open the table from an iPad home-screen icon. If the TV still crops the edges, turn off overscan in the TV's picture settings (often called "Screen fit", "Just scan" or "Full pixel").
 - **The iPad goes to sleep.** The table asks for a screen wake lock when the game starts (Safari 16.4+). If your iPad still dims, set Settings → Display & Brightness → Auto-Lock to Never while you play.
 - **Someone's phone died.** Their seat and rack are kept. They can rejoin by opening the join link again in the same browser on the same phone; on a different device they would be a new player, so use **Skip turn** on the table until the round ends.

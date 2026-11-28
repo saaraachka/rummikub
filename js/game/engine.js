@@ -28,6 +28,7 @@ export function createGame() {
     passesInRow: 0,
     finished: [], // player ids in the order they emptied their racks this round
     scoreSnapshot: null, // {winnerId, rackValues} taken the moment the first player goes out
+    lastPlay: null, // {playerId, played, turnNumber, firstMeld, out}: the most recent tiles added to the table
     setCounter: 0,
     seq: 0,
     lastEvent: null,
@@ -139,6 +140,7 @@ export function restoreGame(saved) {
   if (typeof s.settings.strictJokers !== 'boolean') s.settings.strictJokers = true;
   if (!Array.isArray(s.finished)) s.finished = [];
   if (s.scoreSnapshot === undefined) s.scoreSnapshot = null;
+  if (s.lastPlay === undefined) s.lastPlay = null;
   return s;
 }
 
@@ -180,6 +182,7 @@ export function startRound(state, seed = (Math.random() * 2 ** 32) >>> 0) {
   s.passesInRow = 0;
   s.finished = [];
   s.scoreSnapshot = null;
+  s.lastPlay = null;
   s.result = null;
   applyPendingTimer(s);
   event(s, { type: 'roundStart' });
@@ -191,7 +194,7 @@ export function resetToLobby(state) {
   const s = clone(state);
   Object.assign(s, {
     phase: 'lobby', round: 0, pool: [], board: [], racks: {}, melded: {},
-    passesInRow: 0, finished: [], scoreSnapshot: null, result: null,
+    passesInRow: 0, finished: [], scoreSnapshot: null, lastPlay: null, result: null,
   });
   s.players.forEach((p) => (p.score = 0));
   event(s, { type: 'lobby' });
@@ -275,6 +278,9 @@ export function commitTurn(state, playerId, sets) {
   s.melded[playerId] = true;
   s.passesInRow = 0;
   const out = v.rackAfter.length === 0;
+  // Remembered until the next play (draws and passes don't clear it), so the
+  // table can keep showing what was last added, and by whom.
+  s.lastPlay = { playerId, played: v.played, turnNumber: state.turnNumber, firstMeld, out };
   if (out) {
     // Official scoring is fixed the moment the first player goes out;
     // play continues only to decide the remaining places.
@@ -479,6 +485,7 @@ export function publicView(state) {
     poolCount: state.pool.length,
     currentPlayerId: currentPlayerId(state),
     finished: state.finished || [],
+    lastPlay: state.lastPlay ?? null,
     turnNumber: state.turnNumber,
     lastEvent: state.lastEvent,
     result: state.result,

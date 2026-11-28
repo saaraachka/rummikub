@@ -452,7 +452,7 @@ function renderPlayers(v) {
         ${p.bot ? BOT_ICON : `<span class="dot ${online ? 'on' : 'off'}" title="${online ? 'connected' : 'disconnected'}"></span>`}
         <span class="name">${escapeHtml(p.name)}</span>
         ${done ? medal(p.place) : ''}
-        <span class="count">${p.tileCount}<small>tiles</small></span>
+        <span class="count" title="${p.tileCount} tiles">${p.tileCount}<small aria-label="tiles"></small></span>
       </div>
       <div class="meta">
         <span class="turn-tag">${thinking ? 'Thinking<i class="dots"><b>.</b><b>.</b><b>.</b></i>' : 'Playing'}</span>
@@ -489,16 +489,21 @@ function renderTimer() {
 }
 
 let lastBoardKey = '';
+let lastBoardJson = '[]';
 let animatedSeq = 0;
 function renderBoard(v) {
-  const key = JSON.stringify(v.board);
+  renderLastPlay(v);
+  const key = JSON.stringify([v.board, v.lastPlay?.turnNumber ?? null]);
   if (key === lastBoardKey) return;
   const ev = v.lastEvent;
   const animate = ev?.type === 'commit' && ev.seq !== animatedSeq;
   const newTiles = new Set(animate ? ev.played : []);
-  const oldSetIds = new Set(lastBoardKey ? JSON.parse(lastBoardKey).map((s) => s.id) : []);
+  const oldSetIds = new Set(JSON.parse(lastBoardJson).map((s) => s.id));
   if (animate) animatedSeq = ev.seq;
   lastBoardKey = key;
+  lastBoardJson = JSON.stringify(v.board);
+  const lastTiles = new Set(v.lastPlay?.played ?? []);
+  const lastBy = v.lastPlay ? playerName(v.lastPlay.playerId) : '';
 
   const inner = $('boardInner');
   if (!v.board.length) {
@@ -507,10 +512,33 @@ function renderBoard(v) {
   }
   inner.innerHTML = v.board.map((s) => {
     const changed = animate && !oldSetIds.has(s.id);
-    return `<div class="set ${changed ? 'changed' : ''}">${s.tiles.map((id) => tileHtml(id, newTiles.has(id) ? 'new' : '')).join('')}</div>`;
+    // Sets that got tiles in the last play carry the player's name until the next play.
+    const owner = s.tiles.some((id) => lastTiles.has(id)) ? `<span class="set-owner">${escapeHtml(lastBy)}</span>` : '';
+    const tiles = s.tiles.map((id) => tileHtml(id, [newTiles.has(id) ? 'new' : '', lastTiles.has(id) ? 'last' : ''].join(' '))).join('');
+    return `<div class="set ${changed ? 'changed' : ''}">${owner}${tiles}</div>`;
   }).join('');
   inner.querySelectorAll('.tile.new').forEach((el, i) => (el.style.animationDelay = `${i * 60}ms, ${i * 60}ms`));
   fitBoard();
+}
+
+/** "Last play · Rank added 3 tiles [13][13][13]", shown until the next play. */
+let lastPlayKey = '';
+function renderLastPlay(v) {
+  const lp = v.lastPlay;
+  const key = JSON.stringify(lp);
+  if (key === lastPlayKey) return;
+  lastPlayKey = key;
+  const el = $('lastPlay');
+  el.hidden = !lp;
+  if (!lp) return;
+  const n = lp.played.length;
+  const shown = lp.played.slice(0, 10);
+  const who = escapeHtml(playerName(lp.playerId));
+  const extra = lp.out ? ' and went out' : lp.firstMeld ? ' (first meld)' : '';
+  el.innerHTML = `<span class="lp-label">Last play</span><span><b>${who}</b> added ${n} tile${n === 1 ? '' : 's'}${extra}</span>` +
+    `<span class="lp-tiles">${shown.map((id) => tileHtml(id)).join('')}</span>` +
+    (n > shown.length ? `<span class="lp-more">+${n - shown.length} more</span>` : '');
+  requestAnimationFrame(fitBoard);
 }
 
 /** Largest tile size at which the whole board fits without scrolling. */
@@ -638,6 +666,33 @@ function renderEvent(v) {
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => b.classList.remove('show'), ev.type === 'invalid' ? 4500 : 2800);
 }
+
+// ------------------------------------------------------------------ full screen
+
+// On the TV, Safari's own toolbars eat the top of the screen. Full screen hides
+// them (iPad Safari supports this for the page). Added to the home screen, the
+// table opens without toolbars anyway (see manifest.webmanifest).
+const fsTarget = document.documentElement;
+const requestFs = fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen;
+const isFullscreen = () =>
+  !!(document.fullscreenElement || document.webkitFullscreenElement) ||
+  matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+function syncFullscreen() {
+  document.body.classList.toggle('fs-unsupported', !requestFs);
+  document.body.classList.toggle('is-fullscreen', isFullscreen());
+  requestAnimationFrame(() => game.phase !== 'lobby' && fitBoard());
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-fullscreen]') || !requestFs) return;
+  try {
+    const p = requestFs.call(fsTarget);
+    p?.catch?.(() => {});
+  } catch {}
+  closePanel();
+});
+document.addEventListener('fullscreenchange', syncFullscreen);
+document.addEventListener('webkitfullscreenchange', syncFullscreen);
+syncFullscreen();
 
 // ------------------------------------------------------------------ in-game settings
 
