@@ -8,6 +8,7 @@ import { phoneCues, commitCue, pickupCue, editCue, ordinal } from '../audio/cues
 import { createHaptics } from '../ui/haptics.js';
 import { transportFromUrl } from '../net/transports.js';
 import { diagnose } from './diagnose.js';
+import * as WB from './workboard.js';
 import { joinRoom, normalizeCode } from '../net/room.js';
 import { analyzeSet, meldPointsFromRack, INITIAL_MELD_POINTS } from '../game/rules.js';
 import { sortByColor, sortByNumber } from '../game/tiles.js';
@@ -39,7 +40,7 @@ let conn = null;
 let S = null; // latest snapshot from the table
 let stateAt = 0; // when it arrived (for the countdown)
 let remainingAtReceipt = null;
-let work = null; // {turnNumber, sets: string[][], rack: string[], origRack: Set} during my turn
+let work = null; // working board during my turn (see workboard.js)
 let selected = null; // tile id
 let errors = []; // [{message, setIndex}] from the last rejected commit
 let pending = false; // waiting for the table to validate a commit
@@ -233,20 +234,17 @@ function syncWork(prev) {
 }
 
 function freshWork() {
-  return {
-    turnNumber: S.turnNumber,
-    sets: S.board.map((s) => s.tiles.slice()),
-    rack: S.rack.slice(),
-    origRack: new Set(S.rack),
-  };
+  return WB.createWork({ board: S.board, rack: S.rack, turnNumber: S.turnNumber });
 }
 
 const boardSets = () => (work ? work.sets : S.board.map((s) => s.tiles));
 const rackTiles = () => (work ? work.rack : S.rack);
-const changed = () => work && work.rack.length !== work.origRack.size;
-const madeEdits = () => work && JSON.stringify(work.sets) !== JSON.stringify(S.board.map((s) => s.tiles));
+const changed = () => work && WB.playedFromRack(work);
+const madeEdits = () => work && (WB.boardChanged(work) || WB.playedFromRack(work));
+let sentIndex = []; // commitSets().index from the last commit, to place the table's errors
 
 function locate(id) {
+  if (work) return WB.locate(work, id);
   const sets = boardSets();
   for (let i = 0; i < sets.length; i++) {
     const j = sets[i].indexOf(id);
@@ -274,34 +272,20 @@ function moveTile(id, dest) {
   if (!work) {
     if (from.zone !== 'rack' || dest.zone !== 'rack') return false;
     const rack = S.rack.slice();
+    let at = dest.index ?? rack.length; // resolve "end" before removing the tile
     rack.splice(from.index, 1);
-    let at = dest.index ?? rack.length;
     if (at > from.index) at--;
+    if (at === from.index) return false;
     rack.splice(Math.max(0, Math.min(at, rack.length)), 0, id);
     S.rack = rack;
     sendRackOrder(rack);
     return true;
   }
-  if (dest.zone === 'rack' && !work.origRack.has(id)) {
-    notice("Tiles from the table can't go back to your rack.");
+  const r = WB.moveTile(work, id, dest);
+  if (!r.ok) {
+    if (/can't go back/.test(r.reason)) notice(r.reason);
     return false;
   }
-  const sets = work.sets;
-  // Remove from source (leave empty sets in place so indices stay valid).
-  const src = from.zone === 'set' ? sets[from.set] : work.rack;
-  src.splice(from.index, 1);
-  if (dest.zone === 'set') {
-    let at = dest.index ?? sets[dest.set].length;
-    if (from.zone === 'set' && from.set === dest.set && at > from.index) at--;
-    sets[dest.set].splice(at, 0, id);
-  } else if (dest.zone === 'new') {
-    sets.push([id]);
-  } else {
-    let at = dest.index ?? work.rack.length;
-    if (from.zone === 'rack' && at > from.index) at--;
-    work.rack.splice(at, 0, id);
-  }
-  work.sets = sets.filter((s) => s.length);
   errors = [];
   drawArmed = false;
   if (dest.zone === 'rack' && from.zone === 'rack') sendRackOrder(work.rack);
@@ -317,11 +301,7 @@ function moveWithCue(id, dest) {
 }
 
 function splitAt(id) {
-  const loc = locate(id);
-  if (!work || loc?.zone !== 'set' || loc.index === 0) return;
-  const set = work.sets[loc.set];
-  work.sets.splice(loc.set + 1, 0, set.splice(loc.index));
-  errors = [];
+  if (work && WB.splitAt(work, id)) errors = [];
 }
 
 let rackOrderTimer = null;
@@ -365,9 +345,21 @@ $('resetBtn').addEventListener('click', () => {
   render();
 });
 
+$('undoBtn').addEventListener('click', () => {
+  if (!isMyTurn() || pending || !work) return;
+  if (WB.undo(work)) {
+    errors = [];
+    selected = null;
+    cue({ sound: 'drop', haptic: 'tick' });
+  }
+  render();
+});
+
 $('commitBtn').addEventListener('click', () => {
   if (!isMyTurn() || pending || !changed()) return;
-  if (!conn.send({ type: 'commit', turnNumber: work.turnNumber, sets: work.sets.filter((s) => s.length) })) {
+  const out = WB.commitSets(work);
+  sentIndex = out.index;
+  if (!conn.send({ type: 'commit', turnNumber: work.turnNumber, sets: out.sets })) {
     return notice('Not connected to the table. Hang on…');
   }
   pending = true;
@@ -397,34 +389,79 @@ $('drawBtn').addEventListener('click', () => {
 const game = $('game');
 let drag = null;
 
+// How a touch becomes a drag:
+//   Rack tiles:  move your finger ~10px and the tile follows (the rack rarely scrolls).
+//   Board tiles: press and hold for a moment (HOLD_MS) until the tile lifts, then drag.
+//                A quick swipe that starts on a tile just scrolls the board, so a
+//                crowded table can be scrolled without knocking tiles around.
+//   Mouse:       drag straight away (there's no swipe-to-scroll to protect).
+const HOLD_MS = 220;
+const RACK_SLOP = 10; // px a rack tile must move before it follows the finger
+const SCROLL_SLOP = 8; // px a board touch may wander during the hold before it counts as a scroll
+
 game.addEventListener('pointerdown', (e) => {
   if (e.button > 0 || drag) return;
   const el = e.target.closest('.tile[data-id]');
   if (!el) return;
-  drag = { id: el.dataset.id, el, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pointerId: e.pointerId, active: false };
+  const onBoard = !!el.closest('#boardArea');
+  const needsHold = onBoard && e.pointerType !== 'mouse';
+  drag = { id: el.dataset.id, el, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pointerId: e.pointerId, active: false, ready: !needsHold, needsHold };
+  if (needsHold) {
+    const d = drag;
+    d.holdTimer = setTimeout(() => {
+      if (drag !== d || d.active || !canDrag(d.id)) return;
+      d.ready = true;
+      d.el.classList.add('lifted');
+      haptics.fire('tick');
+      highlightOrigin(d.id, true);
+    }, HOLD_MS);
+  }
 });
+
+// Once a board tile has lifted, stop the browser from scrolling under the finger.
+document.addEventListener('touchmove', (e) => {
+  if (drag && (drag.active || (drag.ready && drag.needsHold))) e.preventDefault();
+}, { passive: false });
 
 window.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.pointerId) return;
   drag.x = e.clientX;
   drag.y = e.clientY;
   if (!drag.active) {
-    if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 8) return;
-    if (!canDrag(drag.id)) {
-      drag = null;
+    const dist = Math.hypot(drag.x - drag.x0, drag.y - drag.y0);
+    if (!drag.ready) {
+      // Moved before the hold finished: it's a scroll, not a drag.
+      if (dist > SCROLL_SLOP) cancelPress();
       return;
     }
+    if (dist < (drag.needsHold ? 3 : RACK_SLOP)) return;
+    if (!canDrag(drag.id)) return cancelPress();
     beginDrag();
   }
   e.preventDefault();
   moveGhost();
 });
 
+function cancelPress() {
+  if (!drag) return;
+  clearTimeout(drag.holdTimer);
+  drag.el.classList.remove('lifted');
+  highlightOrigin(null);
+  drag = null;
+}
+
 window.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.pointerId) return;
   const d = drag;
+  clearTimeout(d.holdTimer);
   const target = d.active ? hitTest(d.x, d.y) : null;
   drag = null;
+  d.el.classList.remove('lifted');
+  highlightOrigin(null);
+  // The browser follows this with a 'click'. Because render() replaces the
+  // tile's element, that click would land on the set behind it and read as
+  // "put the selected tile here", so swallow it.
+  swallowNextClick = true;
   if (d.active) {
     endDrag(d);
     if (target && moveWithCue(d.id, target)) selected = null;
@@ -433,17 +470,22 @@ window.addEventListener('pointerup', (e) => {
     onTapTile(d.id);
   }
 });
+let swallowNextClick = false;
+// A new touch always starts fresh (a drag, for instance, is never followed by a click).
+window.addEventListener('pointerdown', () => (swallowNextClick = false), true);
 window.addEventListener('pointercancel', () => {
+  // The browser took the touch for scrolling.
   if (drag?.active) endDrag(drag);
-  drag = null;
+  cancelPress();
   render();
 });
 
 function beginDrag() {
   drag.active = true;
+  drag.el.classList.remove('lifted');
   const r = drag.el.getBoundingClientRect();
   const ghost = drag.el.cloneNode(true);
-  ghost.classList.remove('selected', 'drag-src');
+  ghost.classList.remove('selected', 'drag-src', 'lifted');
   ghost.classList.add('ghost');
   ghost.style.setProperty('--tw', `${r.width}px`);
   ghost.style.width = `${r.width}px`;
@@ -453,8 +495,18 @@ function beginDrag() {
   drag.w = r.width;
   drag.h = r.height;
   drag.el.classList.add('drag-src');
+  highlightOrigin(drag.id, true);
   cue(pickupCue());
   autoScroll();
+}
+
+/** Outline the set a tile originally came from (while it's lifted, dragged or selected). */
+function highlightOrigin(id, on) {
+  document.querySelectorAll('.set.origin-hint').forEach((el) => el.classList.remove('origin-hint'));
+  if (!on || !work || !id) return;
+  const key = work.origin[id];
+  if (!key) return;
+  document.querySelectorAll(`.set[data-key="${key}"]`).forEach((el) => el.classList.add('origin-hint'));
 }
 
 function moveGhost() {
@@ -480,21 +532,40 @@ function autoScroll() {
   requestAnimationFrame(autoScroll);
 }
 
-/** What would a drop at (x, y) do? Uses the point the ghost tile is hovering. */
+/**
+ * What would a drop at (x, y) do? Uses the point the floating tile is hovering.
+ * Near-misses snap to the closest set within a small margin; a drop on empty
+ * space returns null, which puts the tile back where it was (it no longer
+ * creates a new set, which used to scramble crowded boards).
+ */
+const SNAP_PX = 18;
 function hitTest(x, y) {
   const py = y - (drag?.h ?? 0) * 0.6;
   const el = document.elementFromPoint(x, py) || document.elementFromPoint(x, y);
-  if (!el) return null;
-  if (el.closest('#newSet')) return work ? { zone: 'new' } : null;
-  const setEl = el.closest('.set[data-set]');
-  if (setEl && work) return { zone: 'set', set: Number(setEl.dataset.set), index: insertIndex(setEl, x, py), el: setEl };
-  if (el.closest('#rackArea')) return { zone: 'rack', index: insertIndex($('rack'), x, py), el: $('rack') };
-  if (el.closest('#boardArea') && work) return { zone: 'new' };
-  return null;
+  if (el?.closest('#newSet')) return work ? { zone: 'new' } : null;
+  if (el?.closest('#rackArea')) return { zone: 'rack', index: insertIndex($('rack'), x, py), el: $('rack') };
+  if (!work) return null;
+  let setEl = el?.closest('.set[data-set]');
+  if (!setEl) {
+    // Forgiving aim: the nearest set whose box (plus a margin) contains the point.
+    let best = Infinity;
+    for (const cand of document.querySelectorAll('#sets .set[data-set]')) {
+      const r = cand.getBoundingClientRect();
+      const dx = Math.max(r.left - x, 0, x - r.right);
+      const dy = Math.max(r.top - py, 0, py - r.bottom);
+      const d = Math.hypot(dx, dy);
+      if (d <= SNAP_PX && d < best) {
+        best = d;
+        setEl = cand;
+      }
+    }
+  }
+  if (!setEl) return null;
+  return { zone: 'set', set: Number(setEl.dataset.set), index: insertIndex(setEl, x, py), el: setEl };
 }
 
 function insertIndex(container, x, y) {
-  const tiles = [...container.querySelectorAll(':scope > .tile')];
+  const tiles = [...container.querySelectorAll(':scope > .tile:not(.hole)')];
   if (!tiles.length) return 0;
   let best = 0;
   let bestD = Infinity;
@@ -521,7 +592,7 @@ function showTarget(t) {
     return;
   }
   (t.zone === 'rack' ? $('rackArea') : t.el).classList.add('drop-target');
-  const tiles = [...t.el.querySelectorAll(':scope > .tile')];
+  const tiles = [...t.el.querySelectorAll(':scope > .tile:not(.hole)')];
   if (!tiles.length) return (caret.hidden = true);
   const ref = tiles[Math.min(t.index, tiles.length - 1)].getBoundingClientRect();
   const x = t.index >= tiles.length ? ref.right + 2 : ref.left - 4;
@@ -549,6 +620,10 @@ function onTapTile(id) {
 // Taps on empty space: a set's background appends, the "new set" strip
 // starts a set, the rack background returns the tile to the end of the rack.
 game.addEventListener('click', (e) => {
+  if (swallowNextClick) {
+    swallowNextClick = false; // the tail end of a tile tap
+    return;
+  }
   if (!selected || e.target.closest('.tile, button')) return;
   let dest = null;
   if (e.target.closest('#newSet')) dest = { zone: 'new' };
@@ -603,6 +678,7 @@ function render() {
 
   $('commitBtn').disabled = !mine || pending || !changed();
   $('resetBtn').disabled = !mine || pending || !madeEdits();
+  $('undoBtn').disabled = !mine || pending || !work || !WB.canUndo(work);
   $('drawBtn').disabled = !mine || pending;
   $('drawBtn').textContent = drawArmed ? 'Discard & draw?' : S.poolCount ? 'Draw' : 'Pass';
   $('drawBtn').classList.toggle('confirm', drawArmed);
@@ -612,19 +688,31 @@ function render() {
 
 function renderBoard() {
   const sets = boardSets();
-  const flagged = new Set(errors.map((e) => e.setIndex).filter((i) => i != null));
+  const flagged = new Set(errors.map((e) => (e.setIndex == null ? null : sentIndex[e.setIndex] ?? e.setIndex)).filter((i) => i != null));
   const vw = Math.min(window.innerWidth, 600);
   $('boardArea').style.setProperty('--tw', `${Math.max(28, Math.min(40, Math.floor((vw - 40) / 10.5)))}px`);
   if (!sets.length) {
     $('sets').innerHTML = `<div class="board-empty">${work ? 'The table is empty. Drag tiles from your rack to the strip below to start a set.' : 'The table is empty.'}</div>`;
     return;
   }
+  const originOf = work && selected ? work.origin[selected] : null;
   $('sets').innerHTML = sets.map((ids, i) => {
-    const a = work ? analyzeSet(ids) : { valid: true };
-    const bad = work && (!a.valid || flagged.has(i));
-    const why = bad && !a.valid ? `<div class="why">${escapeHtml(shortReason(a.reason))}</div>` : '';
-    const tiles = ids.map((id) => tileHtml(id, [work?.origRack.has(id) ? 'mine' : '', selected === id ? 'selected' : ''].join(' '))).join('');
-    return `<div class="set ${bad ? 'invalid' : ''}" data-set="${i}">${tiles}${why}</div>`;
+    if (!work) return `<div class="set" data-set="${i}">${ids.map((id) => tileHtml(id)).join('')}</div>`;
+    const key = work.keys[i];
+    const a = ids.length ? analyzeSet(ids) : { valid: true };
+    const bad = ids.length > 0 && (!a.valid || flagged.has(i));
+    const tiles = ids.map((id) => {
+      const from = WB.movedFrom(work, id);
+      const cls = [work.origRack.has(id) ? 'mine' : '', selected === id ? 'selected' : '', from ? 'moved' : ''].join(' ');
+      const html = tileHtml(id, cls);
+      return from ? html.replace(/<\/div>$/, `<i class="from-tag" aria-label="from set ${from}">${from}</i></div>`) : html;
+    }).join('');
+    // Faint holes where tiles left this set, so you can see what was taken (and the set keeps its size).
+    const holes = WB.holesFor(work, i).map((id) => tileHtml(id, 'hole').replace('data-id=', 'data-hole=')).join('');
+    const tag = key === 'new' ? '' : `<span class="set-tag">${key}</span>`; // new sets sit at the end, untagged
+    const badge = bad ? `<span class="bad-badge" title="${escapeHtml(a.reason || 'Rejected by the table')}">!</span>` : '';
+    const cls = ['set', bad ? 'invalid' : '', ids.length ? '' : 'empty-slot', originOf && key === originOf ? 'origin-hint' : ''].join(' ');
+    return `<div class="${cls}" data-set="${i}" data-key="${key}">${tag}${badge}${tiles}${holes}</div>`;
   }).join('');
 }
 
@@ -648,6 +736,16 @@ function renderRack() {
   if (!work) prevRack = rack.slice();
 }
 
+/** "Set B: needs at least 3 tiles (+1 more)" for sets that are currently invalid. */
+function invalidSummary() {
+  const bad = work.sets.map((ids, i) => ({ ids, i })).filter(({ ids }) => ids.length && !analyzeSet(ids).valid);
+  if (!bad.length) return '';
+  const first = bad[0];
+  const key = work.keys[first.i];
+  const label = key === 'new' ? 'A new set' : `Set ${key}`;
+  return `${label}: ${shortReason(analyzeSet(first.ids).reason)}${bad.length > 1 ? ` (+${bad.length - 1} more)` : ''}`;
+}
+
 function renderInfo() {
   const parts = [];
   if (errors.length) {
@@ -657,10 +755,16 @@ function renderInfo() {
   } else if (selected) {
     const loc = locate(selected);
     const canSplit = work && loc?.zone === 'set' && loc.index > 0;
+    const from = work?.origin[selected];
+    const where = !work ? 'Tap a rack spot to move it'
+      : from ? (WB.movedFrom(work, selected) ? `From set ${from} · tap a spot to move it` : `In set ${from} · tap a spot to move it`)
+      : 'From your rack · tap a spot to move it';
     parts.push(`<div class="toolbar">
-      <span class="note">${work ? 'Tap a spot to move it' : 'Tap a rack spot to move it'}</span>
+      <span class="note">${where}</span>
       ${canSplit ? '<button class="chip" data-act="split">✂ Split here</button>' : ''}
       <button class="chip" data-act="cancel">Cancel</button></div>`);
+  } else if (work && invalidSummary()) {
+    parts.push(`<div class="note bad-note">${escapeHtml(invalidSummary())}</div>`);
   } else if (work && !S.hasMelded) {
     const pts = meldPointsFromRack(work.sets, [...work.origRack]);
     const pct = Math.min(100, (pts / INITIAL_MELD_POINTS) * 100);
@@ -787,6 +891,6 @@ document.addEventListener('click', (e) => {
 renderToggles();
 
 // Test hook for the offline bench / automated tests only.
-if (params.get('net') === 'local') window.__phone = { sfx, haptics };
+if (params.get('net') === 'local') window.__phone = { sfx, haptics, get work() { return work; } };
 
 initJoin();

@@ -158,8 +158,10 @@ body { font-size: 16px; }
 .game.my-turn .new-set { display: block; }
 .new-set.drop-target, .set.drop-target, .rack-area.drop-target .rack { background: rgba(255, 207, 63, 0.2); border-color: var(--accent); }
 
+/* Rack tiles drag straight away. Board tiles let a swipe scroll the board;
+   dragging one needs a short press-and-hold first (see js/play/main.js). */
 .tile { touch-action: none; }
-.game:not(.my-turn) .sets .tile { touch-action: pan-y; }
+.sets .tile { touch-action: pan-y; }
 .screen.game { padding-bottom: 0; }
 .tile.mine { box-shadow: inset 0 calc(var(--tw) * -0.06) 0 var(--tile-edge), 0 0 0 2px var(--accent), 0 calc(var(--tw) * 0.08) calc(var(--tw) * 0.12) rgba(0, 0, 0, 0.35); }
 .tile.selected { transform: translateY(-14%); box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c-blue), 0 8px 14px rgba(0, 0, 0, 0.4); }
@@ -219,11 +221,11 @@ body { font-size: 16px; }
 .rack-empty { color: var(--ink-dim); font-size: 14px; padding: 12px; }
 
 .actions {
-  display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px;
+  display: grid; grid-template-columns: 1fr 1fr 1fr 1.35fr; gap: 6px;
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
   background: rgba(0, 0, 0, 0.28);
 }
-.actions .btn { min-height: 56px; font-size: 18px; }
+.actions .btn { min-height: 56px; font-size: 17px; padding: 0 0.4em; }
 .actions .btn.confirm { background: var(--bad); color: #fff; }
 .game:not(.my-turn) .actions .btn { opacity: 0.35; pointer-events: none; }
 
@@ -311,3 +313,54 @@ body { font-size: 16px; }
 .game.finished .actions, .game.finished .rack-tools, .game.finished .new-set { display: none !important; }
 .game.finished .sets .tile { touch-action: pan-y; }
 .wait-players li .medal { margin-right: 2px; }
+
+/* ---------------------------------------------------------------- calmer board editing */
+
+.sets { gap: 16px 12px; padding-top: 6px; }
+.sets .set { padding-top: calc(var(--tw) * 0.12 + 4px); }
+.sets .set[data-key="new"] { box-shadow: inset 0 0 0 2px rgba(255, 207, 63, 0.35); }
+.set-tag {
+  position: absolute; top: -9px; left: -5px; z-index: 1;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  background: #33504c; color: var(--ink);
+  font-size: 11px; font-weight: 800; line-height: 1;
+  pointer-events: none;
+}
+.set-tag.new { background: var(--accent); color: #1c1a10; }
+.bad-badge {
+  position: absolute; bottom: -8px; right: -6px; z-index: 1;
+  width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--bad); color: #fff; font-size: 12px; font-weight: 900;
+  pointer-events: none;
+}
+.set.empty-slot { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14); }
+.set.origin-hint { box-shadow: 0 0 0 3px var(--c-blue), 0 0 14px rgba(29, 95, 214, 0.6); }
+.set.invalid.origin-hint { box-shadow: inset 0 0 0 2px var(--bad), 0 0 0 3px var(--c-blue); }
+.tile.hole {
+  opacity: 0.22;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+  filter: grayscale(0.3);
+}
+.tile.hole .num { color: var(--ink); }
+.tile .from-tag {
+  position: absolute; top: -7px; right: -7px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  background: var(--c-blue); color: #fff;
+  font-style: normal; font-size: 10px; font-weight: 800; line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.tile.lifted {
+  transform: translateY(-12%) scale(1.12);
+  box-shadow: 0 0 0 3px var(--accent), 0 10px 18px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease-out;
+  z-index: 2;
+}
+.info .bad-note { color: #ffb3b5; }
