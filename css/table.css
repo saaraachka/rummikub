@@ -364,6 +364,11 @@ body {
 }
 .sp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2vh; }
 .sp-head h3 { margin: 0; font-size: 3vh; }
+.rejoin { display: flex; align-items: center; gap: 2vh; padding-bottom: 2vh; margin-bottom: 2vh; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.rejoin-qr { width: 20vh; height: 20vh; flex: none; box-shadow: none; }
+.rejoin .sp-note { margin: 0; }
+.rejoin .sp-note b { letter-spacing: 0.06em; color: var(--ink); }
+.sp-title { margin: 0 0 1.6vh; font-size: 3vh; }
 .sp-close { width: 6vh; height: 6vh; min-width: 44px; min-height: 44px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); font-size: 2.6vh; }
 .big-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6vh; }
 .big-seg button { min-height: max(8vh, 56px); font-size: 2.8vh; border-radius: 1.2vh; }

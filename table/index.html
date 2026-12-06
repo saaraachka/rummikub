@@ -76,9 +76,14 @@
       <div id="celebrate" class="celebrate" hidden aria-hidden="true"></div>
       <div id="settingsPanel" class="settings-panel" role="dialog" aria-label="Game settings" hidden>
         <div class="sp-head">
-          <h3>Turn timer</h3>
+          <h3>Lost your tiles?</h3>
           <button id="settingsClose" class="sp-close" aria-label="Close settings">✕</button>
         </div>
+        <div class="rejoin">
+          <div id="settingsQr" class="qr rejoin-qr"></div>
+          <p class="sp-note">Scan with the same phone to jump back into your seat, or open <b id="settingsJoinUrl"></b> and enter <b id="settingsCode"></b>.</p>
+        </div>
+        <h3 class="sp-title">Turn timer</h3>
         <div id="gameTimerOptions" class="seg big-seg" role="radiogroup" aria-label="Turn timer"></div>
         <p id="timerNote" class="sp-note"></p>
         <div class="sp-row">
