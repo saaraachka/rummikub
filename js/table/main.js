@@ -649,7 +649,7 @@ function renderEvent(v) {
     case 'draw': text = ev.drew ? `${name} drew a tile` : `${name} passed (no tiles left to draw)`; break;
     case 'timeout': text = `Time's up! ${name} ${ev.drew ? 'draws a tile' : 'passes'}`; kind = 'bad'; break;
     case 'skip': text = `${name} was skipped`; break;
-    case 'invalid': text = `${name}'s move didn't work: ${escapeHtml(ev.message)}`; kind = 'bad'; break;
+    // A rejected move is only shown on that player's phone, not announced on the TV.
     case 'roundStart': text = `Round ${v.round} · ${escapeHtml(playerName(v.currentPlayerId))} goes first`; break;
     case 'timerChange':
       if (v.phase !== 'playing') return;
@@ -664,7 +664,7 @@ function renderEvent(v) {
   b.innerHTML = text;
   requestAnimationFrame(() => b.classList.add('show'));
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => b.classList.remove('show'), ev.type === 'invalid' ? 4500 : 2800);
+  bannerTimer = setTimeout(() => b.classList.remove('show'), 2800);
 }
 
 // ------------------------------------------------------------------ full screen

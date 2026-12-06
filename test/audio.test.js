@@ -63,7 +63,7 @@ describe('cues: table', () => {
 
     const rigged = rig(started, { p1: ['r10a', 'r11a', 'r12a', 'k1a'] });
     const bad = commitTurn(rigged, 'p1', [['r10a', 'r11a']]);
-    assert.deepEqual(sounds(tableCues(publicView(rigged), publicView(bad.state))), ['invalid']);
+    assert.deepEqual(sounds(tableCues(publicView(rigged), publicView(bad.state))), []); // mistakes stay on the phone
 
     const good = commitTurn(rigged, 'p1', [['r10a', 'r11a', 'r12a']]);
     const cues = tableCues(publicView(rigged), publicView(good.state));

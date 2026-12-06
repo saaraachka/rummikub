@@ -46,9 +46,7 @@ export function tableCues(prev, next) {
       if (ev.drew) out.push({ sound: 'draw' });
       lead = !!ev.drew;
       break;
-    case 'invalid':
-      out.push({ sound: 'invalid' });
-      break;
+    // 'invalid' (a rejected move) stays silent on the TV; only that phone reacts.
     case 'roundOver':
       // When a commit ended the round, the placement and the round end arrive together.
       if (ev.viaCommit) out.push({ sound: 'place' });
